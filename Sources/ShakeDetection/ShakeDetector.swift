@@ -39,9 +39,13 @@ public struct ShakeDetector: Sendable {
             return false
         }
 
-        if let cosine = strokeVector.cosAngle(to: delta), cosine < 0 {
-            // 進行方向が折り返した
-            reversalTimestamps.append(time)
+        if let cosine = strokeVector.cosAngle(to: delta), cosine < parameters.reversalCosThreshold {
+            // 進行方向が閾値を超えて折り返した。
+            // 直前ストロークが十分な長さを持つときだけ反転として数える。
+            // これがないと、ゆっくりした通常操作の微細な揺れで反転が積み上がって暴発する。
+            if strokeVector.length >= parameters.minStrokeDistance {
+                reversalTimestamps.append(time)
+            }
             strokeVector = delta
         } else {
             strokeVector = strokeVector + delta
