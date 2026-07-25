@@ -63,16 +63,28 @@ Developer ID で署名する場合は Hardened Runtime（`--options runtime`）�
 
 ### 公証（notarization）
 
-他人に配布する場合は公証が要る。署名済みの `.app` に対して:
+他の Mac に配布する場合は公証が要る。自分の Mac でビルドして使うだけなら不要
+（ローカルビルドには quarantine 属性が付かないため、公証なしでも起動できる）。
+
+初回だけ認証情報をキーチェーンに保存する。App 固有パスワードは
+https://account.apple.com/ の「サインインとセキュリティ」→「App用パスワード」で発行する。
 
 ```bash
-ditto -c -k --keepParent dist/ore-no-mouse-shake.app /tmp/ore-no-mouse-shake.zip
-xcrun notarytool submit /tmp/ore-no-mouse-shake.zip \
-    --apple-id <Apple ID> --team-id <Team ID> --password <App 固有パスワード> --wait
-xcrun stapler staple dist/ore-no-mouse-shake.app
+xcrun notarytool store-credentials ore-no-mouse-shake \
+    --apple-id <Apple ID> --team-id 38BCPZ72CZ
 ```
 
-自分の Mac で使うだけなら不要。
+以後は署名済みの `.app` に対してスクリプトを実行するだけ。
+
+```bash
+./scripts/bundle.sh      # Developer ID で署名
+./scripts/notarize.sh    # 公証 + stapling + 検証
+```
+
+`notarize.sh` は ad-hoc 署名の `.app` を弾き、提出・チケットの添付（staple）・
+Gatekeeper 判定までを一度に行う。staple しておくとオフラインでも検証が通る。
+
+保存するプロファイル名を変えたい場合は `ORE_NO_MOUSE_SHAKE_NOTARY_PROFILE` で指定する。
 
 ### ログイン時に自動起動する
 
