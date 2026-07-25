@@ -51,7 +51,10 @@ open dist/ore-no-mouse-shake.app
 `scripts/bundle.sh` は署名 ID を自動で選ぶ。
 
 1. 環境変数 `ORE_NO_MOUSE_SHAKE_SIGN_IDENTITY` が設定されていればそれを使う
-2. なければキーチェーンの **Developer ID Application** 証明書を探して使う
+   （`-` を指定すると ad-hoc 署名を強制できる）
+2. なければキーチェーンの **Developer ID Application** 証明書を探して使う。
+   証明書更新の直後などで複数見つかった場合は、黙って選ばずエラーで止まる。
+   環境変数で使うものを指定する
 3. それもなければ **ad-hoc 署名**（`codesign --sign -`）にフォールバックする
 
 証明書を持たない環境（CI など）でもビルドが通るようにするためのフォールバックであって、
@@ -68,11 +71,14 @@ Developer ID で署名する場合は Hardened Runtime（`--options runtime`）�
 
 初回だけ認証情報をキーチェーンに保存する。App 固有パスワードは
 https://account.apple.com/ の「サインインとセキュリティ」→「App用パスワード」で発行する。
+Team ID は `security find-identity -v -p codesigning` の出力で証明書名の括弧内に出る。
 
 ```bash
 xcrun notarytool store-credentials ore-no-mouse-shake \
-    --apple-id <Apple ID> --team-id 38BCPZ72CZ
+    --apple-id <Apple ID> --team-id <Team ID>
 ```
+
+プロファイル名の既定値はアプリ名と同じ `ore-no-mouse-shake`。
 
 以後は署名済みの `.app` に対してスクリプトを実行するだけ。
 
@@ -84,7 +90,7 @@ xcrun notarytool store-credentials ore-no-mouse-shake \
 `notarize.sh` は ad-hoc 署名の `.app` を弾き、提出・チケットの添付（staple）・
 Gatekeeper 判定までを一度に行う。staple しておくとオフラインでも検証が通る。
 
-保存するプロファイル名を変えたい場合は `ORE_NO_MOUSE_SHAKE_NOTARY_PROFILE` で指定する。
+プロファイル名を変えたい場合は `ORE_NO_MOUSE_SHAKE_NOTARY_PROFILE` で指定する。
 
 ### ログイン時に自動起動する
 

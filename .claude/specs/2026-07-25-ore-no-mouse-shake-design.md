@@ -321,6 +321,7 @@ macOS は権限付与後にアプリ再起動を要求することがあるた�
 
 - `Contents/MacOS/ore-no-mouse-shake`
 - `Contents/Info.plist`: `LSUIElement=true`、`CFBundleIdentifier=com.trapple.ore-no-mouse-shake`
+
 署名 ID は次の順で決める。
 
 1. 環境変数 `ORE_NO_MOUSE_SHAKE_SIGN_IDENTITY`
