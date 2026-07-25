@@ -15,6 +15,11 @@ public final class CursorHighlight: NSObject {
 
     /// カーソル画像の拡大倍率。
     private let scale: CGFloat = 3.5
+    /// 拡大シルエットの色と濃さ。
+    /// システムのアクセントカラーを使うので、ライト／ダークどちらでも視認できる。
+    private var silhouetteColor: NSColor {
+        NSColor.controlAccentColor.withAlphaComponent(0.55)
+    }
     /// 拡大像をそのまま見せる時間。
     private let holdDuration: TimeInterval = 0.8
     /// フェードアウトにかける時間。
@@ -65,7 +70,7 @@ public final class CursorHighlight: NSObject {
         window.animationBehavior = .none
 
         let imageView = NSImageView(frame: NSRect(origin: .zero, size: scaledSize))
-        imageView.image = image
+        imageView.image = silhouette(of: image, size: scaledSize)
         imageView.imageScaling = .scaleProportionallyUpOrDown
         window.contentView = imageView
 
@@ -81,6 +86,23 @@ public final class CursorHighlight: NSObject {
             repeats: false)
         RunLoop.main.add(timer, forMode: .common)
         dismissTimer = timer
+    }
+
+    /// カーソル画像を指定サイズまで拡大し、そのアルファ形状を単色で塗ったシルエットを作る。
+    ///
+    /// 画像をそのまま拡大するとくっきりした同じ形のカーソルが 2 つ並んで見栄えが悪い。
+    /// 単色の半透明にすることで、くっきりしたポインタは実カーソルだけになる。
+    private func silhouette(of image: NSImage, size: NSSize) -> NSImage {
+        let color = silhouetteColor
+        let result = NSImage(size: size)
+        result.lockFocus()
+        let bounds = NSRect(origin: .zero, size: size)
+        image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+        color.setFill()
+        // sourceAtop なので、元画像のアルファがあるところだけが塗られる
+        bounds.fill(using: .sourceAtop)
+        result.unlockFocus()
+        return result
     }
 
     /// 表示中なら拡大像をカーソルに追従させる。表示していなければ何もしない。
