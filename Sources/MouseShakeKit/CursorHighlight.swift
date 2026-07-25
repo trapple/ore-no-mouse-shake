@@ -18,7 +18,7 @@ public final class CursorHighlight: NSObject {
     /// 拡大シルエットの色と濃さ。
     /// システムのアクセントカラーを使うので、ライト／ダークどちらでも視認できる。
     private var silhouetteColor: NSColor {
-        NSColor.controlAccentColor.withAlphaComponent(0.55)
+        NSColor.controlAccentColor.withAlphaComponent(0.2)
     }
     /// 拡大像をそのまま見せる時間。
     private let holdDuration: TimeInterval = 0.8
