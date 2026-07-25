@@ -16,9 +16,11 @@ public final class CursorHighlight: NSObject {
     /// カーソル画像の拡大倍率。
     private let scale: CGFloat = 3.5
     /// 拡大像をそのまま見せる時間。
-    private let holdDuration: TimeInterval = 1.7
+    private let holdDuration: TimeInterval = 0.8
     /// フェードアウトにかける時間。
-    private let fadeDuration: TimeInterval = 0.3
+    /// hold + fade が検出のクールダウン（1.0 秒）と一致するので、
+    /// 表示が消えるのと次に振れるようになるタイミングが揃う。
+    private let fadeDuration: TimeInterval = 0.2
 
     private var window: NSWindow?
     private var dismissTimer: Timer?
