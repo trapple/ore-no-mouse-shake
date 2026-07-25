@@ -25,13 +25,16 @@ if [[ ! -d "${APP_DIR}" ]]; then
 fi
 
 echo "==> 署名を確認"
-if ! codesign -dvv "${APP_DIR}" 2>&1 | grep -q 'Authority=Developer ID Application'; then
+# grep -q はマッチした時点で終了するため、pipefail 下では上流が SIGPIPE で落ちて
+# パイプライン全体が非ゼロ終了になる。パイプを使わず bash のパターン一致で判定する。
+SIGN_INFO="$(codesign -dvv "${APP_DIR}" 2>&1 || true)"
+if [[ "${SIGN_INFO}" != *"Authority=Developer ID Application"* ]]; then
     echo "Developer ID Application で署名されていません。" >&2
     echo "ad-hoc 署名のままでは公証に出せません。証明書のある環境で" >&2
     echo "./scripts/bundle.sh を実行し直してください。" >&2
     exit 1
 fi
-codesign -dvv "${APP_DIR}" 2>&1 | grep -E 'Authority=Developer ID Application|TeamIdentifier'
+grep -E 'Authority=Developer ID Application|TeamIdentifier' <<<"${SIGN_INFO}" || true
 
 echo "==> zip を作成"
 # 公証には ditto でのアーカイブが要る（拡張属性と署名を保つため）
