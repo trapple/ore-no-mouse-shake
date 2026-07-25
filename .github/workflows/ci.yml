@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift のバージョンを表示
+        run: swift --version
+
+      - name: ビルド
+        run: swift build
+
+      - name: テスト
+        run: swift test
+
+      - name: .app バンドル化が通ることを確認
+        run: ./scripts/bundle.sh
