@@ -73,6 +73,9 @@ public final class AppCoordinator: NSObject {
     }
 
     private func handle(_ move: MouseMove) {
+        // 拡大表示中はカーソルに追従させる（表示していなければ何も起きない）
+        CursorHighlight.shared.follow(to: move.position)
+
         guard detector.feed(delta: move.delta, at: move.time) else { return }
 
         let destination = CursorWarper.warp(to: preferences.warpTarget)

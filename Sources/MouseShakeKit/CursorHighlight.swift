@@ -16,12 +16,15 @@ public final class CursorHighlight: NSObject {
     /// カーソル画像の拡大倍率。
     private let scale: CGFloat = 3.5
     /// 拡大像をそのまま見せる時間。
-    private let holdDuration: TimeInterval = 0.2
+    private let holdDuration: TimeInterval = 1.7
     /// フェードアウトにかける時間。
-    private let fadeDuration: TimeInterval = 0.15
+    private let fadeDuration: TimeInterval = 0.3
 
     private var window: NSWindow?
     private var dismissTimer: Timer?
+    /// 追従時に原点を再計算するために、表示中の画像の寸法を保持する。
+    private var hotSpot: NSPoint = .zero
+    private var scaledSize: NSSize = .zero
 
     private override init() { super.init() }
 
@@ -37,11 +40,12 @@ public final class CursorHighlight: NSObject {
         let image = cursor.image
         guard image.size.width > 0, image.size.height > 0 else { return }
 
-        let scaledSize = NSSize(
+        hotSpot = cursor.hotSpot
+        scaledSize = NSSize(
             width: image.size.width * scale,
             height: image.size.height * scale)
         let origin = windowOrigin(
-            forCursorAt: point, hotSpot: cursor.hotSpot, scaledSize: scaledSize)
+            forCursorAt: point, hotSpot: hotSpot, scaledSize: scaledSize)
 
         let window = NSWindow(
             contentRect: NSRect(origin: origin, size: scaledSize),
@@ -75,6 +79,16 @@ public final class CursorHighlight: NSObject {
             repeats: false)
         RunLoop.main.add(timer, forMode: .common)
         dismissTimer = timer
+    }
+
+    /// 表示中なら拡大像をカーソルに追従させる。表示していなければ何もしない。
+    ///
+    /// 据え置きにすると、表示時間の間にユーザーがマウスを動かしたとき拡大像だけが
+    /// ワープ先に取り残されて「幽霊カーソル」に見える。
+    public func follow(to point: Vector2) {
+        guard let window else { return }
+        window.setFrameOrigin(
+            windowOrigin(forCursorAt: point, hotSpot: hotSpot, scaledSize: scaledSize))
     }
 
     /// 拡大像のホットスポットが `point` に重なるようウィンドウ原点を求める。

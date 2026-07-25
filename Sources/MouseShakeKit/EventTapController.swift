@@ -5,6 +5,8 @@ import ShakeDetection
 /// マウス移動イベント 1 件。
 public struct MouseMove: Sendable {
     public let delta: Vector2
+    /// カーソルの絶対位置（CG 座標系）。
+    public let position: Vector2
     public let time: TimeInterval
 }
 
@@ -102,7 +104,11 @@ public final class EventTapController {
         // 「まったく発火しない」あるいは「常時発火する」という形で現れる。
         // イベントはメインランループに同期配送されるので、450ms の窓に対して
         // 受信時刻との差は無視できる。単位の曖昧さを持ち込まないこちらを採る。
-        let move = MouseMove(delta: delta, time: clock.now())
+        let location = event.location
+        let move = MouseMove(
+            delta: delta,
+            position: Vector2(x: Double(location.x), y: Double(location.y)),
+            time: clock.now())
 
         // ランループソースはメインランループに載せているので、ここは必ずメインスレッド。
         // ただし `MainActor.assumeIsolated { onMouseMove(move) }` と書くと self ごと
