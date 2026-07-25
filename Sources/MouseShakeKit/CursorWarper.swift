@@ -15,11 +15,29 @@ public enum CursorWarper {
             displays: activeDisplayRects()
         )
 
-        CGWarpMouseCursorPosition(CGPoint(x: point.x, y: point.y))
-        // ワープ直後にマウス入力が一瞬吸われるのを防ぐ。
-        CGAssociateMouseAndMouseCursorPosition(1)
+        move(to: CGPoint(x: point.x, y: point.y))
 
         return point
+    }
+
+    /// カーソルを指定位置へ移動させる。
+    ///
+    /// `CGWarpMouseCursorPosition` は使わない。移動イベントを生成せず、直後に
+    /// ローカルイベントの抑制期間が入るため、カーソルが一瞬固まる。
+    /// `CGAssociateMouseAndMouseCursorPosition(1)` を添える定番の緩和策でも
+    /// 解消しなかった（実機で確認）。
+    ///
+    /// 代わりに `mouseMoved` イベントを HID レベルに送り込む。通常のマウス移動と
+    /// 同じ経路を通るので抑制期間が発生せず、直後からマウス操作がそのまま効く。
+    private static func move(to point: CGPoint) {
+        guard let event = CGEvent(
+            mouseEventSource: nil,
+            mouseType: .mouseMoved,
+            mouseCursorPosition: point,
+            mouseButton: .left
+        ) else { return }
+
+        event.post(tap: .cghidEventTap)
     }
 
     /// 現在のカーソル位置。CGEvent 由来なので CG 座標系で返る。

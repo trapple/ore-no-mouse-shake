@@ -196,8 +196,20 @@ CGEventTap・`CGDisplayBounds`・`CGWarpMouseCursorPosition` はすべて**左�
 - Current display center: 現在のカーソル位置を `CGGetDisplaysWithPoint` に渡して
   ディスプレイを特定し、その bounds の中心。該当ディスプレイなしならメインへフォールバック
 
-ワープは `CGWarpMouseCursorPosition` の直後に `CGAssociateMouseAndMouseCursorPosition(1)`
-を呼ぶ。これがないとワープ直後に一瞬マウス入力が吸われる。
+### カーソルの移動方法
+
+当初は `CGWarpMouseCursorPosition` に `CGAssociateMouseAndMouseCursorPosition(1)` を
+添える定番の形で実装したが、**ワープ直後にカーソルが一瞬固まる**症状が残った（実機で確認）。
+
+`CGWarpMouseCursorPosition` は移動イベントを生成せず、直後にローカルイベントの抑制期間が
+入る。この間はマウスを動かしてもカーソルが反応しない。`CGAssociateMouseAndMouseCursorPosition`
+は緩和策として知られるが、解消しきらなかった。
+
+そこで **`mouseMoved` イベントを HID レベル（`.cghidEventTap`）に送り込む**方式に変える。
+通常のマウス移動と同じ経路を通るので抑制期間が発生せず、移動直後からマウス操作がそのまま効く。
+
+この方式では自前のイベントタップが送り込んだイベントを観測することになるが、
+delta が 0 のため検出器は無視する。加えて検出直後はクールダウン中なので影響しない。
 
 **例外**: 拡大表示のオーバーレイウィンドウ配置だけは `NSScreen` を使う。`NSWindow` の座標が
 左下原点の Cocoa 座標系で定義されている以上、変換は避けられないため。変換は
