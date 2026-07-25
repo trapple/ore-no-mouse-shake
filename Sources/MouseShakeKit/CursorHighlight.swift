@@ -15,11 +15,17 @@ public final class CursorHighlight: NSObject {
 
     /// カーソル画像の拡大倍率。
     private let scale: CGFloat = 3.5
-    /// 拡大シルエットの色と濃さ。
+    /// 拡大シルエットの色。
     /// システムのアクセントカラーを使うので、ライト／ダークどちらでも視認できる。
-    private var silhouetteColor: NSColor {
-        NSColor.controlAccentColor.withAlphaComponent(0.2)
-    }
+    ///
+    /// ここは**不透明**でなければならない。塗りにアルファを持たせても
+    /// `.sourceAtop` は合成比率が変わるだけで結果のアルファは下地のまま 1 になり、
+    /// 「色が混ざった不透明なカーソル画像」ができてしまう。
+    /// 透明度は silhouetteOpacity としてビュー側で掛ける。
+    private var silhouetteColor: NSColor { .controlAccentColor }
+
+    /// 拡大シルエットの不透明度。
+    private let silhouetteOpacity: CGFloat = 0.2
     /// 拡大像をそのまま見せる時間。
     private let holdDuration: TimeInterval = 0.8
     /// フェードアウトにかける時間。
@@ -72,6 +78,8 @@ public final class CursorHighlight: NSObject {
         let imageView = NSImageView(frame: NSRect(origin: .zero, size: scaledSize))
         imageView.image = silhouette(of: image, size: scaledSize)
         imageView.imageScaling = .scaleProportionallyUpOrDown
+        // 透明度はここで掛ける。ウィンドウ側の alphaValue はフェードアウト専用に空けておく。
+        imageView.alphaValue = silhouetteOpacity
         window.contentView = imageView
 
         window.alphaValue = 1
@@ -88,10 +96,14 @@ public final class CursorHighlight: NSObject {
         dismissTimer = timer
     }
 
-    /// カーソル画像を指定サイズまで拡大し、そのアルファ形状を単色で塗ったシルエットを作る。
+    /// カーソル画像を指定サイズまで拡大し、そのアルファ形状を単色で塗りつぶす。
     ///
     /// 画像をそのまま拡大するとくっきりした同じ形のカーソルが 2 つ並んで見栄えが悪い。
-    /// 単色の半透明にすることで、くっきりしたポインタは実カーソルだけになる。
+    /// 単色で塗りつぶすことで、くっきりしたポインタは実カーソルだけになる。
+    ///
+    /// `.sourceAtop` は下地（元画像）のアルファがあるところだけを塗るので、
+    /// 塗り色を不透明にすればカーソル形の単色シルエットが得られる。
+    /// 結果のアルファは下地のまま残るため、透明度はここでは付けない。
     private func silhouette(of image: NSImage, size: NSSize) -> NSImage {
         let color = silhouetteColor
         let result = NSImage(size: size)
