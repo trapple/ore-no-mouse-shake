@@ -321,11 +321,23 @@ macOS は権限付与後にアプリ再起動を要求することがあるた�
 
 - `Contents/MacOS/ore-no-mouse-shake`
 - `Contents/Info.plist`: `LSUIElement=true`、`CFBundleIdentifier=com.trapple.ore-no-mouse-shake`
-- `codesign --force --sign - --identifier com.trapple.ore-no-mouse-shake` で ad-hoc 署名
+署名 ID は次の順で決める。
 
-**運用上の注意**: ad-hoc 署名はビルドごとに署名が変わるため、再ビルドするとアクセシビリティ
-権限が外れて再許可が必要になることがある。bundle identifier を固定して影響を抑えるが、
-完全には避けられない。README に明記する。
+1. 環境変数 `ORE_NO_MOUSE_SHAKE_SIGN_IDENTITY`
+2. キーチェーンの **Developer ID Application** 証明書
+3. **ad-hoc 署名**（`codesign --sign -`）
+
+**ad-hoc は常用向けではない**。ビルドごとに署名が変わるため macOS が別アプリと見なし、
+アクセシビリティ権限が毎回外れる（実機で繰り返し発生した）。証明書を持たない環境
+（CI など）でもビルドが通るようにするためだけのフォールバックとして残す。
+
+Developer ID で署名する場合は Hardened Runtime（`--options runtime`）とセキュアタイム
+スタンプ（`--timestamp`）も付ける。どちらも公証（notarization）の前提条件。
+
+**Hardened Runtime と非公開 API の関係**: Hardened Runtime が制限するのは主に
+コード注入・未署名ライブラリのロード・DYLD 環境変数であって、自プロセスに既にロード済みの
+シンボルを `dlsym` で引くことは妨げない。`SetsCursorInBackground` の設定はそのまま動く。
+公証もマルウェア検査であって非公開 API の使用を弾くものではない（弾かれるのは App Store 審査）。
 
 ## テスト方針
 

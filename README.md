@@ -46,6 +46,34 @@ open dist/ore-no-mouse-shake.app
 権限を後から与える場合は、メニューバーアイコンから「アクセシビリティ権限を許可…」を選ぶと
 システム設定の該当画面が開く。
 
+### 署名について
+
+`scripts/bundle.sh` は署名 ID を自動で選ぶ。
+
+1. 環境変数 `ORE_NO_MOUSE_SHAKE_SIGN_IDENTITY` が設定されていればそれを使う
+2. なければキーチェーンの **Developer ID Application** 証明書を探して使う
+3. それもなければ **ad-hoc 署名**（`codesign --sign -`）にフォールバックする
+
+証明書を持たない環境（CI など）でもビルドが通るようにするためのフォールバックであって、
+ad-hoc は常用向けではない。ad-hoc だとビルドのたびに署名が変わり、アクセシビリティ権限が
+毎回外れる。
+
+Developer ID で署名する場合は Hardened Runtime（`--options runtime`）と
+セキュアタイムスタンプ（`--timestamp`）も付く。どちらも公証（notarization）の前提条件。
+
+### 公証（notarization）
+
+他人に配布する場合は公証が要る。署名済みの `.app` に対して:
+
+```bash
+ditto -c -k --keepParent dist/ore-no-mouse-shake.app /tmp/ore-no-mouse-shake.zip
+xcrun notarytool submit /tmp/ore-no-mouse-shake.zip \
+    --apple-id <Apple ID> --team-id <Team ID> --password <App 固有パスワード> --wait
+xcrun stapler staple dist/ore-no-mouse-shake.app
+```
+
+自分の Mac で使うだけなら不要。
+
 ### ログイン時に自動起動する
 
 システム設定 → 一般 → ログイン項目 に `dist/ore-no-mouse-shake.app` を追加する。
@@ -80,8 +108,10 @@ open dist/ore-no-mouse-shake.app
   `SetsCursorInBackground` フラグを立てている。macOS の更新で壊れる可能性がある。
   壊れた場合は「実カーソルが隠れず拡大像と二重に見える」という形で劣化し、
   ワープ自体は動き続ける（dlsym で動的に解決しているため起動不能にはならない）。
-- **再ビルドで権限が外れることがある。** ad-hoc 署名はビルドごとに署名が変わるため、
-  アクセシビリティ権限の再付与が必要になる場合がある。
+- **ad-hoc 署名でビルドすると、再ビルドのたびに権限が外れる。** ad-hoc 署名は
+  ビルドごとに署名が変わるため、macOS が別アプリと見なす。Developer ID 証明書があれば
+  自動的にそちらで署名されるのでこの問題は起きない（「署名について」参照）。
+  権限が外れた場合は
   `tccutil reset Accessibility com.trapple.ore-no-mouse-shake` でリセットしてから
   入れ直すと確実。
 - **診断ログ。** 検出とワープの記録が `~/Library/Logs/ore-no-mouse-shake.log` に残る。
