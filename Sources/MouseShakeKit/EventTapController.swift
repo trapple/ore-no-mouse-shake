@@ -95,7 +95,14 @@ public final class EventTapController {
             x: Double(event.getIntegerValueField(.mouseEventDeltaX)),
             y: Double(event.getIntegerValueField(.mouseEventDeltaY))
         )
-        let move = MouseMove(delta: delta, time: clock.seconds(fromMachTime: event.timestamp))
+
+        // 時刻はイベントのタイムスタンプではなく受信時刻を使う。
+        // CGEvent.timestamp の単位は mach tick とナノ秒のどちらとも解釈でき、
+        // Apple Silicon では両者が 41.7 倍ずれる。取り違えると時間窓の判定が壊れ、
+        // 「まったく発火しない」あるいは「常時発火する」という形で現れる。
+        // イベントはメインランループに同期配送されるので、450ms の窓に対して
+        // 受信時刻との差は無視できる。単位の曖昧さを持ち込まないこちらを採る。
+        let move = MouseMove(delta: delta, time: clock.now())
 
         // ランループソースはメインランループに載せているので、ここは必ずメインスレッド。
         // ただし `MainActor.assumeIsolated { onMouseMove(move) }` と書くと self ごと

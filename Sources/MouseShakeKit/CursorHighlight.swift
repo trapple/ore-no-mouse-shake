@@ -1,0 +1,126 @@
+import AppKit
+import ShakeDetection
+
+/// ワープ先で拡大カーソルを一定時間描くオーバーレイ。
+///
+/// OS 標準のシェイク拡大は、こちらのワープが移動履歴をリセットしてしまうため併存しない
+/// （実機で確認済み）。そこで拡大表示は自前で描く。
+///
+/// 実カーソルは消さない。バックグラウンド常駐アプリからの `CGDisplayHideCursor` は
+/// macOS のバージョンによって効かないことがあり、失敗すると「カーソルが消えたまま
+/// 戻らない」という最悪の事故になりうるため。
+@MainActor
+public final class CursorHighlight: NSObject {
+    public static let shared = CursorHighlight()
+
+    /// カーソル画像の拡大倍率。
+    private let scale: CGFloat = 3.5
+    /// 拡大像をそのまま見せる時間。
+    private let holdDuration: TimeInterval = 0.2
+    /// フェードアウトにかける時間。
+    private let fadeDuration: TimeInterval = 0.15
+
+    private var window: NSWindow?
+    private var dismissTimer: Timer?
+
+    private override init() { super.init() }
+
+    /// 指定位置（CG 座標系）に拡大カーソルを出す。
+    public func flash(at point: Vector2) {
+        // 連続でワープしたときは前回のオーバーレイを畳んで出し直す
+        dismissTimer?.invalidate()
+        dismissTimer = nil
+        window?.orderOut(nil)
+        window = nil
+
+        let cursor = NSCursor.currentSystem ?? NSCursor.arrow
+        let image = cursor.image
+        guard image.size.width > 0, image.size.height > 0 else { return }
+
+        let scaledSize = NSSize(
+            width: image.size.width * scale,
+            height: image.size.height * scale)
+        let origin = windowOrigin(
+            forCursorAt: point, hotSpot: cursor.hotSpot, scaledSize: scaledSize)
+
+        let window = NSWindow(
+            contentRect: NSRect(origin: origin, size: scaledSize),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.level = .screenSaver
+        window.collectionBehavior = [
+            .canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle,
+        ]
+        window.animationBehavior = .none
+
+        let imageView = NSImageView(frame: NSRect(origin: .zero, size: scaledSize))
+        imageView.image = image
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        window.contentView = imageView
+
+        window.alphaValue = 1
+        window.orderFrontRegardless()
+        self.window = window
+
+        let timer = Timer(
+            timeInterval: holdDuration,
+            target: self,
+            selector: #selector(beginFadeOut),
+            userInfo: nil,
+            repeats: false)
+        RunLoop.main.add(timer, forMode: .common)
+        dismissTimer = timer
+    }
+
+    /// 拡大像のホットスポットが `point` に重なるようウィンドウ原点を求める。
+    ///
+    /// ここだけは NSScreen を使う。NSWindow の座標が左下原点の Cocoa 座標系で
+    /// 定義されている以上、CG 座標系（左上原点）からの変換は避けられない。
+    /// 変換をこの 1 箇所に閉じ込め、それ以外では CG 座標系のまま扱う。
+    private func windowOrigin(
+        forCursorAt point: Vector2, hotSpot: NSPoint, scaledSize: NSSize
+    ) -> NSPoint {
+        // メニューバーのあるディスプレイの上端を反転の基準にする
+        let flipReference = NSScreen.screens.first?.frame.maxY ?? 0
+        let cocoa = NSPoint(x: point.x, y: flipReference - point.y)
+
+        // hotSpot は画像左上からの座標（y は下向き）。
+        // 画像左上 = (originX, originY + scaledHeight) なので、そこから逆算する。
+        return NSPoint(
+            x: cocoa.x - hotSpot.x * scale,
+            y: cocoa.y + hotSpot.y * scale - scaledSize.height)
+    }
+
+    @objc private func beginFadeOut() {
+        dismissTimer = nil
+        guard let window else { return }
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = fadeDuration
+            window.animator().alphaValue = 0
+        }
+
+        // runAnimationGroup の completionHandler は @Sendable なので、
+        // そこから MainActor 隔離のプロパティには触れない。
+        // 後始末はタイマーで MainActor 上に戻してから行う。
+        let timer = Timer(
+            timeInterval: fadeDuration,
+            target: self,
+            selector: #selector(closeWindow),
+            userInfo: nil,
+            repeats: false)
+        RunLoop.main.add(timer, forMode: .common)
+        dismissTimer = timer
+    }
+
+    @objc private func closeWindow() {
+        dismissTimer = nil
+        window?.orderOut(nil)
+        window = nil
+    }
+}

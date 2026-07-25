@@ -24,6 +24,11 @@ public final class AppCoordinator: NSObject {
         // 初回起動時はシステムのダイアログを出して権限を促す
         _ = PermissionGuard.isTrusted(prompt: true)
         applyCurrentState()
+
+        DiagnosticLog.shared.log(
+            "=== started sensitivity=\(preferences.sensitivity.rawValue)"
+                + " enabled=\(preferences.isEnabled)"
+                + " tapRunning=\(eventTap?.isRunning ?? false) ===")
     }
 
     /// 設定と権限の現状に合わせてタップの張り直しと表示更新を行う。
@@ -69,7 +74,14 @@ public final class AppCoordinator: NSObject {
 
     private func handle(_ move: MouseMove) {
         guard detector.feed(delta: move.delta, at: move.time) else { return }
-        CursorWarper.warp(to: preferences.warpTarget)
+
+        let destination = CursorWarper.warp(to: preferences.warpTarget)
+        // OS 標準のシェイク拡大はこのワープに潰されて発火しないので、自前で描く。
+        CursorHighlight.shared.flash(at: destination)
+
+        DiagnosticLog.shared.log(
+            "detected -> warped to \(preferences.warpTarget.rawValue)"
+                + " (\(Int(destination.x)), \(Int(destination.y)))")
     }
 }
 

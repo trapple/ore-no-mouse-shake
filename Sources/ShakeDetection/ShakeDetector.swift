@@ -21,6 +21,12 @@ public struct ShakeDetector: Sendable {
         self.sensitivity = sensitivity
     }
 
+    /// 時間窓に残っている反転の数。診断用。
+    public var pendingReversalCount: Int { reversalTimestamps.count }
+
+    /// 現在のストロークの累積距離。診断用。
+    public var currentStrokeLength: Double { strokeVector.length }
+
     /// ストロークと反転履歴を捨てる。クールダウンは保持する。
     public mutating func reset() {
         strokeVector = .zero

@@ -5,7 +5,9 @@ import ShakeDetection
 ///
 /// 座標はすべて左上原点の CG 座標系で扱う。NSScreen（左下原点）は使わない。
 public enum CursorWarper {
-    public static func warp(to target: WarpTarget) {
+    /// カーソルを移動させ、移動先の座標を返す。
+    @discardableResult
+    public static func warp(to target: WarpTarget) -> Vector2 {
         let point = resolveWarpPoint(
             target: target,
             cursor: currentCursorPosition(),
@@ -16,6 +18,8 @@ public enum CursorWarper {
         CGWarpMouseCursorPosition(CGPoint(x: point.x, y: point.y))
         // ワープ直後にマウス入力が一瞬吸われるのを防ぐ。
         CGAssociateMouseAndMouseCursorPosition(1)
+
+        return point
     }
 
     /// 現在のカーソル位置。CGEvent 由来なので CG 座標系で返る。
