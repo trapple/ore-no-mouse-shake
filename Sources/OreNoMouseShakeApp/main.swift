@@ -8,6 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         coordinator.start()
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // どの経路で終了しても実カーソルを戻す
+        CursorHighlight.shared.restore()
+    }
 }
 
 let application = NSApplication.shared

@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import ShakeDetection
 
 /// ワープ先で拡大カーソルを一定時間描くオーバーレイ。
@@ -6,26 +7,18 @@ import ShakeDetection
 /// OS 標準のシェイク拡大は、こちらのワープが移動履歴をリセットしてしまうため併存しない
 /// （実機で確認済み）。そこで拡大表示は自前で描く。
 ///
-/// 実カーソルは消さない。バックグラウンド常駐アプリからの `CGDisplayHideCursor` は
-/// macOS のバージョンによって効かないことがあり、失敗すると「カーソルが消えたまま
-/// 戻らない」という最悪の事故になりうるため。
+/// 表示中は実カーソルを隠し、画面に出るポインタを拡大像ひとつだけにする。
+/// 拡大像を重ねる方式（そのまま拡大 / 半透明シルエット）も試したが、実カーソルが必ず
+/// 一緒に見えるという構造的な問題があり、装飾を変えても解消しなかった。
+///
+/// 引き換えに、拡大像の移動は CGEventTap 経由なので WindowServer が直接描く実カーソルより
+/// 20〜40ms 遅れる。実カーソルを隠している間はその遅れが直接見える。
 @MainActor
 public final class CursorHighlight: NSObject {
     public static let shared = CursorHighlight()
 
     /// カーソル画像の拡大倍率。
     private let scale: CGFloat = 3.5
-    /// 拡大シルエットの色。
-    /// システムのアクセントカラーを使うので、ライト／ダークどちらでも視認できる。
-    ///
-    /// ここは**不透明**でなければならない。塗りにアルファを持たせても
-    /// `.sourceAtop` は合成比率が変わるだけで結果のアルファは下地のまま 1 になり、
-    /// 「色が混ざった不透明なカーソル画像」ができてしまう。
-    /// 透明度は silhouetteOpacity としてビュー側で掛ける。
-    private var silhouetteColor: NSColor { .controlAccentColor }
-
-    /// 拡大シルエットの不透明度。
-    private let silhouetteOpacity: CGFloat = 0.2
     /// 拡大像をそのまま見せる時間。
     private let holdDuration: TimeInterval = 0.8
     /// フェードアウトにかける時間。
@@ -38,6 +31,8 @@ public final class CursorHighlight: NSObject {
     /// 追従時に原点を再計算するために、表示中の画像の寸法を保持する。
     private var hotSpot: NSPoint = .zero
     private var scaledSize: NSSize = .zero
+    /// 実カーソルを隠しているか。隠す／戻すの呼び出しはこれでバランスを取る。
+    private var didHideSystemCursor = false
 
     private override init() { super.init() }
 
@@ -76,15 +71,15 @@ public final class CursorHighlight: NSObject {
         window.animationBehavior = .none
 
         let imageView = NSImageView(frame: NSRect(origin: .zero, size: scaledSize))
-        imageView.image = silhouette(of: image, size: scaledSize)
+        imageView.image = image
         imageView.imageScaling = .scaleProportionallyUpOrDown
-        // 透明度はここで掛ける。ウィンドウ側の alphaValue はフェードアウト専用に空けておく。
-        imageView.alphaValue = silhouetteOpacity
         window.contentView = imageView
 
         window.alphaValue = 1
         window.orderFrontRegardless()
         self.window = window
+
+        hideSystemCursor()
 
         let timer = Timer(
             timeInterval: holdDuration,
@@ -96,27 +91,6 @@ public final class CursorHighlight: NSObject {
         dismissTimer = timer
     }
 
-    /// カーソル画像を指定サイズまで拡大し、そのアルファ形状を単色で塗りつぶす。
-    ///
-    /// 画像をそのまま拡大するとくっきりした同じ形のカーソルが 2 つ並んで見栄えが悪い。
-    /// 単色で塗りつぶすことで、くっきりしたポインタは実カーソルだけになる。
-    ///
-    /// `.sourceAtop` は下地（元画像）のアルファがあるところだけを塗るので、
-    /// 塗り色を不透明にすればカーソル形の単色シルエットが得られる。
-    /// 結果のアルファは下地のまま残るため、透明度はここでは付けない。
-    private func silhouette(of image: NSImage, size: NSSize) -> NSImage {
-        let color = silhouetteColor
-        let result = NSImage(size: size)
-        result.lockFocus()
-        let bounds = NSRect(origin: .zero, size: size)
-        image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
-        color.setFill()
-        // sourceAtop なので、元画像のアルファがあるところだけが塗られる
-        bounds.fill(using: .sourceAtop)
-        result.unlockFocus()
-        return result
-    }
-
     /// 表示中なら拡大像をカーソルに追従させる。表示していなければ何もしない。
     ///
     /// 据え置きにすると、表示時間の間にユーザーがマウスを動かしたとき拡大像だけが
@@ -125,6 +99,15 @@ public final class CursorHighlight: NSObject {
         guard let window else { return }
         window.setFrameOrigin(
             windowOrigin(forCursorAt: point, hotSpot: hotSpot, scaledSize: scaledSize))
+    }
+
+    /// 表示を畳んで実カーソルを戻す。アプリ終了前に必ず呼ぶ。
+    public func restore() {
+        dismissTimer?.invalidate()
+        dismissTimer = nil
+        window?.orderOut(nil)
+        window = nil
+        showSystemCursor()
     }
 
     /// 拡大像のホットスポットが `point` に重なるようウィンドウ原点を求める。
@@ -144,6 +127,23 @@ public final class CursorHighlight: NSObject {
         return NSPoint(
             x: cocoa.x - hotSpot.x * scale,
             y: cocoa.y + hotSpot.y * scale - scaledSize.height)
+    }
+
+    /// 実カーソルを隠す。すでに隠していれば何もしない。
+    ///
+    /// カーソルの表示状態はプロセス単位で参照カウント管理されるため、
+    /// 隠しっぱなしで終了してもプロセス終了時にシステムが復帰させる。
+    /// とはいえ二重に隠すと戻すのに 2 回必要になるので、フラグでバランスを取る。
+    private func hideSystemCursor() {
+        guard !didHideSystemCursor else { return }
+        didHideSystemCursor = true
+        CGDisplayHideCursor(CGMainDisplayID())
+    }
+
+    private func showSystemCursor() {
+        guard didHideSystemCursor else { return }
+        didHideSystemCursor = false
+        CGDisplayShowCursor(CGMainDisplayID())
     }
 
     @objc private func beginFadeOut() {
@@ -172,5 +172,6 @@ public final class CursorHighlight: NSObject {
         dismissTimer = nil
         window?.orderOut(nil)
         window = nil
+        showSystemCursor()
     }
 }

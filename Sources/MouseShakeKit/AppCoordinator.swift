@@ -112,6 +112,8 @@ extension AppCoordinator: MenuBarControllerDelegate {
 
     public func menuBarDidRequestQuit() {
         stopTap()
+        // 実カーソルを隠したまま終了しないよう必ず戻す
+        CursorHighlight.shared.restore()
         NSApplication.shared.terminate(nil)
     }
 }
