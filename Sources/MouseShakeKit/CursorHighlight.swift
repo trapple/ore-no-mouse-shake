@@ -136,6 +136,8 @@ public final class CursorHighlight: NSObject {
     /// とはいえ二重に隠すと戻すのに 2 回必要になるので、フラグでバランスを取る。
     private func hideSystemCursor() {
         guard !didHideSystemCursor else { return }
+        // バックグラウンドのままでも隠せるようにする（初回のみ実際に処理が走る）
+        _ = BackgroundCursorControl.isEnabled
         didHideSystemCursor = true
         CGDisplayHideCursor(CGMainDisplayID())
     }

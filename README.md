@@ -75,6 +75,11 @@ open dist/ore-no-mouse-shake.app
 - **拡大表示中はポインタがわずかに遅れる。** 拡大像の移動は CGEventTap 経由なので、
   OS が直接描く実カーソルより 20〜40ms 遅れる。実カーソルを隠している 1 秒間は
   この遅れが直接見える。
+- **実カーソルを隠すのに非公開 API を使っている。** `CGDisplayHideCursor` は
+  フォアグラウンドのアプリからしか効かないため、`CGSSetConnectionProperty` で
+  `SetsCursorInBackground` フラグを立てている。macOS の更新で壊れる可能性がある。
+  壊れた場合は「実カーソルが隠れず拡大像と二重に見える」という形で劣化し、
+  ワープ自体は動き続ける（dlsym で動的に解決しているため起動不能にはならない）。
 - **再ビルドで権限が外れることがある。** ad-hoc 署名はビルドごとに署名が変わるため、
   アクセシビリティ権限の再付与が必要になる場合がある。
   `tccutil reset Accessibility com.trapple.ore-no-mouse-shake` でリセットしてから
